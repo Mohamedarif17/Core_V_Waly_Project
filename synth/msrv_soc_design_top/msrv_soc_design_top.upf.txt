@@ -1,0 +1,207 @@
+load_upf /home1/B122/MohamedAK/project_cvw/Synth/msrv_soc_pipelinedsoc/msrv_soc_pipelinedsoc/scripts/msrv_soc_pipelinedsoc.upf -scope SOC_CORE
+load_upf /home1/B122/MohamedAK/project_cvw/Synth/msrv_soc_io_interface/msrv_soc_io_interface/scripts/msrv_soc_io_interface.upf -scope IO_IF 
+
+
+create_power_domain pd_top
+
+create_supply_port VDD
+create_supply_port VDDL 
+create_supply_port VSS
+create_supply_port VDDH
+create_supply_port VDDM
+
+create_supply_net VDD -domain pd_top
+create_supply_net VDD -domain pd_top -reuse
+create_supply_net VDDL -domain pd_top
+create_supply_net VDDL -domain pd_top -reuse
+create_supply_net VSS -domain pd_top
+create_supply_net VSS -domain pd_top -reuse
+
+create_supply_net VDDH -domain pd_top
+create_supply_net VDDH -domain pd_top -reuse
+
+create_supply_net VDDM -domain pd_top
+create_supply_net VDDM -domain pd_top -reuse
+
+create_supply_net VDDL_spi_gated -domain pd_top
+create_supply_net VDDL_spi_gated -domain pd_top -reuse
+
+create_supply_net VDDL_uart_gated -domain pd_top
+create_supply_net VDDL_uart_gated -domain pd_top -reuse
+
+#Connect Supply Nets
+
+connect_supply_net VDD -ports {VDD SOC_CORE/VDD IO_IF/VDD}
+
+connect_supply_net VSS -ports {VSS SOC_CORE/VSS IO_IF/VSS}
+
+connect_supply_net VDDL -ports {VDDL SOC_CORE/VDDL}
+connect_supply_net VDDH -ports {VDDH IO_IF/VDDH }
+
+connect_supply_net VDDM -port {VDDM SOC_CORE/VDDM}
+
+connect_supply_net VDDL_spi_gated -ports { SOC_CORE/uncore_synth/spi_synth/VDDL_spi_gated }
+connect_supply_net VDDL_uart_gated -ports { SOC_CORE/uncore_synth/uart_synth/VDDL_uart_gated }
+
+set_domain_supply_net pd_top -primary_power_net VDD -primary_ground_net VSS
+set_related_supply_net -power VDDL -ground VSS
+set_related_supply_net -power VDDH -ground VSS
+set_related_supply_net -power VDDM -ground VSS
+
+#######spi###############
+# -------------------------------------------------------------------
+#  Local virtual control ports (do not exist in block RTL)
+#    These are UPF logical ports so the block-level flow will not fail
+#    due to missing drivers. At top-level these will be connected to PMU.
+# -------------------------------------------------------------------
+#create_logic_port spi_powergate_enb -direction in
+#create_logic_port spi_isolation_enb -direction in
+#create_logic_port spi_retention_save_enb -direction in
+#create_logic_port spi_save          -direction in
+#create_logic_port spi_retention_restore_enb  -direction in
+
+# -------------------------------------------------------------------
+#  DO NOT create power_switch here (top-level owns it).
+#    If you had one in prior file, remove it to avoid multiple drivers.
+# -------------------------------------------------------------------
+# (no create_power_switch in block UPF)
+create_power_switch sw_spi -domain pd_top -input_supply_port "sw_spi_VDDL VDDL" \
+ -output_supply_port "sw_VDDL_spi_gated VDDL_spi_gated" \
+ -control_port       "sw_spi_powergate_enb SOC_CORE/sys_ctrl_synth/dut/PMU/spi_powergate_enb" \
+ -on_state           "SW_PGD_SPI_ON sw_spi_VDDL {!sw_spi_powergate_enb}"
+
+
+
+# -------------------------------------------------------------------
+#  Isolation — reference only local block boundary signals (local names)
+#    Use the actual signal names as they appear inside the spi block.
+#    Do NOT use absolute 'dut/...' paths at block level.
+# -------------------------------------------------------------------
+set_isolation isol_clamp1_sig_spi_from_pgd -domain SOC_CORE/uncore_synth/spi_synth/pd_spi_gated \
+ -applies_to both \
+ -isolation_power_net SOC_CORE/uncore_synth/spi_synth/VDD \
+ -isolation_ground_net SOC_CORE/uncore_synth/spi_synth/VSS \
+ -clamp_value 1 \
+ -elements {
+    SOC_CORE/uncore_synth/spi_synth/SPIOut
+    SOC_CORE/uncore_synth/spi_synth/SPICS
+    SOC_CORE/uncore_synth/spi_synth/SPICLK
+    SOC_CORE/uncore_synth/spi_synth/SPIIntr
+    SOC_CORE/uncore_synth/spi_synth/PRDATA
+ } 
+
+# Bind isolation control to the local logical control port
+set_isolation_control isol_clamp1_sig_spi_from_pgd \
+-domain SOC_CORE/uncore_synth/spi_synth/pd_spi_gated \
+ -isolation_signal SOC_CORE/sys_ctrl_synth/dut/PMU/spi_isolation_enb \
+ -isolation_sense high \
+ -location self
+
+# -------------------------------------------------------------------
+#  Retention — list registers (local names)
+# -------------------------------------------------------------------
+set_retention pgd_retain_spi -domain SOC_CORE/uncore_synth/spi_synth/pd_spi_gated \
+ -retention_power_net SOC_CORE/uncore_synth/spi_synth/VDD \
+ -retention_ground_net SOC_CORE/uncore_synth/spi_synth/VSS \
+ -elements {
+   SOC_CORE/uncore_synth/spi_synth/dut/clk_gate_SckDiv_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/SckMode_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/ChipSelectID_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/Dout_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/ChipSelectDef_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/ChipSelectMode_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/Delay0_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/Delay1_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/Format_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/clk_gate_TransmitData_reg
+   SOC_CORE/uncore_synth/spi_synth/dut/TransmitWatermark_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/ReceiveWatermark_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/InterruptEnable_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/clk_gate_TransmitReg_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/TransmitData_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/InterruptPending_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/SckDiv_reg*
+   SOC_CORE/uncore_synth/spi_synth/dut/clk_gate_ReceiveShiftReg_reg*
+ }
+
+set_retention_control pgd_retain_spi -domain SOC_CORE/uncore_synth/spi_synth/pd_spi_gated \
+ -save_signal    { SOC_CORE/sys_ctrl_synth/dut/PMU/spi_retention_save_enb high } \
+ -restore_signal { SOC_CORE/sys_ctrl_synth/dut/PMU/spi_retention_restore_enb high }
+
+map_retention_cell pgd_retain_spi -domain SOC_CORE/uncore_synth/spi_synth/pd_spi_gated -lib_cells {SAEDHVT14_FSB2BDPRBQ_PV2_1 SAEDHVT14_FSB2BDPRBQ_PV2_2 SAEDHVT14_FSB2BDPRBQ_PV2_4}
+
+#####uart#########
+
+# -------------------------------------------------------------------
+#  Local virtual control ports (UPF logical ports; not RTL ports)
+#    These prevent "missing real driver" errors at block-level.
+#    Top-level will later connect these to PMU signals.
+# -------------------------------------------------------------------
+#create_logic_port uart_powergate_enb  -direction in
+#create_logic_port uart_isolation_enb  -direction in
+#create_logic_port uart_retention_save_enb  -direction in
+#create_logic_port uart_save            -direction in
+#create_logic_port uart_retention_restore_enb    -direction in
+
+# -------------------------------------------------------------------
+#  DO NOT create/create_power_switch here (top-level owns it)
+#    If you had a create_power_switch in previous attempts, remove it.
+# -------------------------------------------------------------------
+# (no create_power_switch in block UPF)
+
+create_power_switch sw_uart -domain pd_top -input_supply_port "sw_uart_VDDL VDDL" \
+ -output_supply_port "sw_VDDL_uart_gated VDDL_uart_gated" \
+ -control_port       "sw_uart_powergate_enb SOC_CORE/sys_ctrl_synth/dut/PMU/uart_powergate_enb" \
+ -on_state           "SW_PGD_UART_ON sw_uart_VDDL {!sw_uart_powergate_enb}"
+
+# -------------------------------------------------------------------
+#  Isolation — reference only local block boundary signals (local names)
+#    Use clamp_value as in main UPF (you used clamp_value = 1 there).
+#    Replace element names if your UART netlist uses different names.
+# -------------------------------------------------------------------
+set_isolation isol_clamp1_sig_uart_from_pgd -domain SOC_CORE/uncore_synth/uart_synth/pd_uart_gated \
+ -applies_to both \
+ -isolation_power_net SOC_CORE/uncore_synth/uart_synth/VDD \
+ -isolation_ground_net SOC_CORE/uncore_synth/uart_synth/VSS \
+ -clamp_value 1 \
+ -elements {
+    SOC_CORE/uncore_synth/uart_synth/SOUT
+    SOC_CORE/uncore_synth/uart_synth/INTR
+    SOC_CORE/uncore_synth/uart_synth/PRDATA
+ }
+
+# Bind isolation control to the local logical control port
+set_isolation_control isol_clamp1_sig_uart_from_pgd \
+ -domain SOC_CORE/uncore_synth/uart_synth/pd_uart_gated \
+ -isolation_signal SOC_CORE/sys_ctrl_synth/dut/PMU/uart_isolation_enb \
+ -isolation_sense high \
+ -location self
+
+# -------------------------------------------------------------------
+#  Retention — list the registers (local names as per your main UPF)
+#    Replace names/paths with exact netlist names if different.
+# -------------------------------------------------------------------
+set_retention pgd_retain_uart -domain SOC_CORE/uncore_synth/uart_synth/pd_uart_gated \
+ -retention_power_net SOC_CORE/uncore_synth/uart_synth/VDD \
+ -retention_ground_net SOC_CORE/uncore_synth/uart_synth/VSS \
+ -elements {
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_FCR_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_LCR_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_SCR_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_DLL_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_DLM_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_IER_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_txsr_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_MCR_reg*
+    SOC_CORE/uncore_synth/uart_synth/dut/uartPC/clk_gate_TXHR_reg*
+ }
+
+# Retention control: local virtual control (top-level will map it)
+set_retention_control pgd_retain_uart -domain SOC_CORE/uncore_synth/uart_synth/pd_uart_gated \
+ -save_signal    { SOC_CORE/sys_ctrl_synth/dut/PMU/uart_retention_save_enb high } \
+ -restore_signal { SOC_CORE/sys_ctrl_synth/dut/PMU/uart_retention_restore_enb high }
+
+map_retention_cell pgd_retain_uart -domain SOC_CORE/uncore_synth/uart_synth/pd_uart_gated -lib_cells {SAEDHVT14_FSB2BDPRBQ_PV2_1 SAEDHVT14_FSB2BDPRBQ_PV2_2 SAEDHVT14_FSB2BDPRBQ_PV2_4}
+
+set_level_shifter LtoH_sig_to_top -domain pd_top  -applies_to inputs -rule low_to_high -location  self
+set_level_shifter HtoL_sig_from_top -domain pd_top -applies_to outputs -rule high_to_low -location self

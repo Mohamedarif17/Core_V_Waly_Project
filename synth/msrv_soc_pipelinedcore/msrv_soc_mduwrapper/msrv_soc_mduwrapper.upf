@@ -1,0 +1,22 @@
+create_power_domain pd_mdu -include_scope
+
+create_supply_port VDD 
+create_supply_port VDDM -domain pd_mdu -direction in  
+create_supply_port VSS  -domain pd_mdu -direction in  
+
+create_supply_net VDD            
+create_supply_net VDD -domain pd_mdu -reuse
+
+create_supply_net VDDM 
+create_supply_net VDDM -domain pd_mdu -reuse
+create_supply_net VSS            
+create_supply_net VSS  -domain pd_mdu -reuse
+
+connect_supply_net VDD -ports VDD	
+connect_supply_net VDDM -ports VDDM
+connect_supply_net VSS  -ports VSS
+
+set_domain_supply_net pd_mdu -primary_power_net VDD -primary_ground_net VSS
+
+set_related_supply_net -power VDDM -ground VSS
+

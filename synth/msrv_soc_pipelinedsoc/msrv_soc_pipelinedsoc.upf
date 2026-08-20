@@ -1,0 +1,47 @@
+load_upf /home1/B122/MohamedAK/project_cvw/Synth/msrv_soc_pipelinedcore/msrv_soc_pipelinedcore/scripts/msrv_soc_pipelinedcore.upf -scope core_synth
+load_upf /home1/B122/MohamedAK/project_cvw/Synth/msrv_soc_uncore/msrv_soc_uncore/scripts/msrv_soc_uncore.upf -scope uncore_synth
+load_upf /home1/B122/MohamedAK/project_cvw/Synth/msrv_soc_system_controllerwrapper/msrv_soc_system_controllerwrapper/scripts/msrv_soc_system_controllerwrapper.upf -scope sys_ctrl_synth 
+
+
+create_power_domain pd_soc_top
+
+create_supply_port VDD
+create_supply_port VDDL 
+create_supply_port VSS
+create_supply_port VDDM
+
+create_supply_net VDD -domain pd_soc_top
+create_supply_net VDD -domain pd_soc_top -reuse
+create_supply_net VDDL -domain pd_soc_top
+create_supply_net VDDL -domain pd_soc_top -reuse
+create_supply_net VSS -domain pd_soc_top
+create_supply_net VSS -domain pd_soc_top -reuse
+create_supply_net VDDM -domain pd_soc_top
+create_supply_net VDDM -domain pd_soc_top -reuse
+
+
+
+
+#Connect Supply Nets
+
+connect_supply_net VDD -ports {VDD core_synth/VDD uncore_synth/VDD sys_ctrl_synth/VDD}
+
+connect_supply_net VSS -ports {VSS core_synth/VSS uncore_synth/VSS sys_ctrl_synth/VSS}
+
+connect_supply_net VDDL -ports {VDDL uncore_synth/VDDL sys_ctrl_synth/VDDL}
+connect_supply_net VDDM -ports {VDDM uncore_synth/VDDM core_synth/VDDM}
+
+#connect_supply_net VDD -ports VDD
+#connect_supply_net VDDL -ports VDDL
+#connect_supply_net VSS  -ports VSS
+
+
+set_domain_supply_net pd_soc_top -primary_power_net VDD -primary_ground_net VSS
+set_related_supply_net -power VDDL -ground VSS
+set_related_supply_net -power VDDM -ground VSS
+
+set_level_shifter LtoH_sig_to_uncore -domain pd_soc_top -applies_to inputs -rule low_to_high -location  self
+set_level_shifter HtoL_sig_from_uncore -domain pd_soc_top -applies_to outputs -rule high_to_low -location self
+
+
+

@@ -1,0 +1,22 @@
+create_power_domain pd_hzu -include_scope 
+
+create_supply_port VDD 
+create_supply_port VDDM -domain pd_hzu -direction in  
+create_supply_port VSS  -domain pd_hzu -direction in  
+
+create_supply_net VDD            
+create_supply_net VDD -domain pd_hzu -reuse
+
+create_supply_net VDDM 
+create_supply_net VDDM -domain pd_hzu -reuse
+create_supply_net VSS            
+create_supply_net VSS  -domain pd_hzu -reuse
+
+connect_supply_net VDD -ports VDD	
+connect_supply_net VDDM -ports VDDM
+connect_supply_net VSS  -ports VSS
+
+set_domain_supply_net pd_hzu -primary_power_net VDD -primary_ground_net VSS
+
+set_related_supply_net -power VDDM -ground VSS
+
